@@ -1,18 +1,34 @@
-// vars/dockerCleanup.groovy
-
 def call(CONTAINER_NAME, DOCKER_REGISTRY, DOCKER_IMAGE, FULL_IMAGE_NAME) {
-    sh(script: "docker stop ${CONTAINER_NAME} || true", returnStatus: true)
-    sh(script: "docker rm ${CONTAINER_NAME} || true", returnStatus: true)
-
+    // Stop and remove container if running
     sh """
-        LAST_TAG=\$(docker images --filter=reference="${DOCKER_REGISTRY}/${DOCKER_IMAGE}:*" \\
-            --format '{{.Tag}}' | sort -r | head -n 1)
-        if [ -n "\$LAST_TAG" ]; then
-            echo "Removing previous image with tag: \$LAST_TAG"
-            docker rmi ${DOCKER_REGISTRY}/${DOCKER_IMAGE}:\$LAST_TAG || true
-        fi
+    if docker ps -a --format '{{.Names}}' | grep -w ${CONTAINER_NAME}; then
+        echo "Stopping and removing container ${CONTAINER_NAME}..."
+        docker stop ${CONTAINER_NAME} || true
+        docker rm ${CONTAINER_NAME} || true
+    else
+        echo "No existing container named ${CONTAINER_NAME} found."
+    fi
     """
 
-    sh(script: "docker rmi ${FULL_IMAGE_NAME} || true", returnStatus: true)
-    sh(script: "docker image prune -f", returnStatus: true)
+    // Remove image by FULL_IMAGE_NAME
+    sh """
+    if docker images --format '{{.Repository}}:{{.Tag}}' | grep -w ${FULL_IMAGE_NAME}; then
+        echo "Removing image ${FULL_IMAGE_NAME}..."
+        docker rmi ${FULL_IMAGE_NAME} || true
+    else
+        echo "Image ${FULL_IMAGE_NAME} not found, skipping."
+    fi
+    """
+
+    // Optional: remove latest matching image by tag (if needed)
+    sh """
+    LAST_TAG=\$(docker images --filter=reference="${DOCKER_REGISTRY}/${DOCKER_IMAGE}:*" --format '{{.Tag}}' | sort -r | head -n 1)
+    if [ -n "\$LAST_TAG" ]; then
+        echo "Checking additional cleanup for tag: \$LAST_TAG"
+        docker rmi ${DOCKER_REGISTRY}/${DOCKER_IMAGE}:\$LAST_TAG || true
+    fi
+    """
+
+    // Clean up dangling images
+    sh "docker image prune -f || true"
 }
