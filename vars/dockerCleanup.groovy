@@ -9,6 +9,9 @@ def call(CONTAINER_NAME, DOCKER_REGISTRY, DOCKER_IMAGE, FULL_IMAGE_NAME) {
         echo "No existing container named ${CONTAINER_NAME} found."
     fi
     """
+    
+    // Add sleep to ensure that the container is properly removed before moving on to the next step
+    sh 'sleep 2'
 
     // Remove image by FULL_IMAGE_NAME
     sh """
@@ -19,6 +22,9 @@ def call(CONTAINER_NAME, DOCKER_REGISTRY, DOCKER_IMAGE, FULL_IMAGE_NAME) {
         echo "Image ${FULL_IMAGE_NAME} not found, skipping."
     fi
     """
+    
+    // Add sleep to ensure image removal completes
+    sh 'sleep 2'
 
     // Optional: remove latest matching image by tag (if needed)
     sh """
@@ -28,6 +34,9 @@ def call(CONTAINER_NAME, DOCKER_REGISTRY, DOCKER_IMAGE, FULL_IMAGE_NAME) {
         docker rmi ${DOCKER_REGISTRY}/${DOCKER_IMAGE}:\$LAST_TAG || true
     fi
     """
+    
+    // Add sleep after cleaning the tag
+    sh 'sleep 2'
 
     // Clean up dangling images
     sh "docker image prune -f || true"
