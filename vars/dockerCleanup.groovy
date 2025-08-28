@@ -9,35 +9,36 @@ def call(CONTAINER_NAME, DOCKER_REGISTRY, DOCKER_IMAGE, FULL_IMAGE_NAME) {
         echo "No existing container named ${CONTAINER_NAME} found."
     fi
     """
-    
-    // Add sleep to ensure that the container is properly removed before moving on to the next step
     sh 'sleep 2'
 
-    // Remove image by FULL_IMAGE_NAME
+    // Remove exact full image
     sh """
-    if docker images --format '{{.Repository}}:{{.Tag}}' | grep -w ${FULL_IMAGE_NAME}; then
+    if docker images --format '{{.Repository}}:{{.Tag}}' | grep -F '${FULL_IMAGE_NAME}'; then
         echo "Removing image ${FULL_IMAGE_NAME}..."
-        docker rmi ${FULL_IMAGE_NAME} || true
+        docker rmi -f ${FULL_IMAGE_NAME} || true
     else
         echo "Image ${FULL_IMAGE_NAME} not found, skipping."
     fi
     """
-    
-    // Add sleep to ensure image removal completes
     sh 'sleep 2'
 
-    // Optional: remove latest matching image by tag (if needed)
-    sh """
-    LAST_TAG=\$(docker images --filter=reference="${DOCKER_REGISTRY}/${DOCKER_IMAGE}:*" --format '{{.Tag}}' | sort -r | head -n 1)
-    if [ -n "\$LAST_TAG" ]; then
-        echo "Checking additional cleanup for tag: \$LAST_TAG"
-        docker rmi ${DOCKER_REGISTRY}/${DOCKER_IMAGE}:\$LAST_TAG || true
-    fi
-    """
-    
-    // Add sleep after cleaning the tag
-    sh 'sleep 2'
+    // Optional: remove other images with same tag (only if tag is not a build-id)
+    def tag = FULL_IMAGE_NAME.tokenize(':')[-1]
+    if (!tag.startsWith('build-')) {
+        sh """
+        MATCHED_IMAGES=\$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -F ':${tag}' || true)
+        if [ -n "\$MATCHED_IMAGES" ]; then
+            echo "Removing all images with tag: ${tag}"
+            for img in \$MATCHED_IMAGES; do
+                docker rmi -f \$img || true
+            done
+        else
+            echo "No images found with tag ${tag}"
+        fi
+        """
+        sh 'sleep 2'
+    }
 
-    // Clean up dangling images
+    // Clean dangling images
     sh "docker image prune -f || true"
 }
